@@ -14,7 +14,7 @@ contract ExpensiveAirdrop is IAirdrop {
         }
     }
 
-    function claim(bytes32[] calldata) external {
+    function claim(bytes32[] memory) external {
         uint256 amount = holders[msg.sender];
         require(amount != 0, "not a holder");
         holders[msg.sender] = 0;
@@ -26,14 +26,25 @@ contract ExpensiveAirdrop is IAirdrop {
 }
 
 contract MerkleAirdrop is IAirdrop {
-    bytes32 private root;
-    uint256[] private claimedBitMap;
+    bytes32 public root;
+    uint256[] public claimedBitMap;
 
     constructor(bytes32 _root) {
         root = _root;
     }
 
-    function claim(bytes32[] calldata proof) external {
+    // NOTE proof[0] contains two values encoded:
+    //      0x00..0x0f: the amount allocated for the caller
+    //      0x10..0x1f: index of the Merkle Tree leaf
+    function claim(bytes32[] memory proof) external {
+        uint128 amount = uint128(uint256(proof[0])); // truncates to lowest 16 bytes
+        uint128 index = uint128(uint256(proof[0] >> 128)); // takes highest 16 bytes
+        // Produce allocation hash
+        proof[0] = keccak256(abi.encodePacked(index, msg.sender, amount));
+        // Verify proof
         require(MerkleTree.rootFromProof(proof) == root, "bad proof");
+
+        // TODO mark as claimed
+        // TODO transfer allocation
     }
 }

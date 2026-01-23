@@ -1,6 +1,7 @@
 pragma solidity ^0.8.13;
 
 library MerkleTree {
+    // proof[0] is the allocation hashed, others are siblings along the path to the root
     function rootFromProof(bytes32[] calldata proof) public pure returns (bytes32 root) {}
 
     // Rolls up given hashes array (leaves) to a Merkle Tree root, bottom-up, in-place.

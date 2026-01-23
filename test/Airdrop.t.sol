@@ -35,7 +35,7 @@ contract ExpensiveAirdropTest is AirdropTest {
         Allocation[] memory allocs = new Allocation[](SIZE);
         uint256 total;
         for (uint160 i = 0; i < allocs.length; ++i) {
-            allocs[i] = Allocation(address(i + 0xff + 1), (i + 1) * 1000);
+            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: (i + 1) * 1000});
             total += (i + 1) * 1000;
         }
         airdrop = new ExpensiveAirdrop(allocs);
@@ -48,7 +48,7 @@ contract MerkleAirdropTest is AirdropTest {
         Allocation[] memory allocs = new Allocation[](SIZE);
         uint256 total;
         for (uint160 i = 0; i < allocs.length; ++i) {
-            allocs[i] = Allocation(address(i + 0xff + 1), (i + 1) * 1000);
+            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: (i + 1) * 1000});
             total += (i + 1) * 1000;
         }
         /* Calc Merkle Tree */
@@ -56,7 +56,7 @@ contract MerkleAirdropTest is AirdropTest {
         bytes32[] memory hashes = new bytes32[](n);
         // Calc leaves
         for (uint256 i = 0; i < n; ++i) {
-            hashes[i] = keccak256(abi.encodePacked(allocs[i].holder, allocs[i].amount));
+            hashes[i] = keccak256(abi.encodePacked(i, allocs[i].holder, allocs[i].amount));
         }
         // Pack it all up to the root
         bytes32 root = MerkleTree.rootFromLeaves(hashes);

@@ -7,5 +7,5 @@ struct Allocation {
 }
 
 interface IAirdrop {
-    function claim(bytes32[] calldata proof) external;
+    function claim(bytes32[] memory proof) external;
 }
