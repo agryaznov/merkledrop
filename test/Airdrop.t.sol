@@ -9,6 +9,7 @@ import {Test} from "forge-std/Test.sol";
 
 abstract contract AirdropTest is Test {
     IAirdrop public airdrop;
+    mapping(bytes32 => bytes32) public tree;
 
     uint256 constant SIZE = 10000;
 
@@ -35,7 +36,7 @@ contract ExpensiveAirdropTest is AirdropTest {
         Allocation[] memory allocs = new Allocation[](SIZE);
         uint256 total;
         for (uint160 i = 0; i < allocs.length; ++i) {
-            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: (i + 1) * 1000});
+            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: uint128((i + 1) * 1000)});
             total += (i + 1) * 1000;
         }
         airdrop = new ExpensiveAirdrop(allocs);
@@ -48,7 +49,7 @@ contract MerkleAirdropTest is AirdropTest {
         Allocation[] memory allocs = new Allocation[](SIZE);
         uint256 total;
         for (uint160 i = 0; i < allocs.length; ++i) {
-            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: (i + 1) * 1000});
+            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: uint128((i + 1) * 1000)});
             total += (i + 1) * 1000;
         }
         /* Calc Merkle Tree */
@@ -63,5 +64,38 @@ contract MerkleAirdropTest is AirdropTest {
 
         airdrop = new MerkleAirdrop(root);
         vm.deal(address(airdrop), total);
+    }
+
+    function test_SimpleTree() public {
+        /* allocations:
+         *  0, address(0xff + 1), 1000
+         *  1, address(0xff + 2), 2000
+         *  2, address(0xff + 3), 3000
+         */
+        bytes32[] memory hashes = new bytes32[](4);
+        hashes[0] = keccak256(abi.encodePacked(uint128(0), address(0xff + 1), uint128(1000)));
+        hashes[1] = keccak256(abi.encodePacked(uint128(1), address(0xff + 2), uint128(2000)));
+        hashes[2] = keccak256(abi.encodePacked(uint128(2), address(0xff + 3), uint128(3000)));
+        // Sort pairs to make proofs order-independent
+        hashes[3] = hashes[0] < hashes[1]
+            ? keccak256(abi.encodePacked(hashes[0], hashes[1]))
+            : keccak256(abi.encodePacked(hashes[1], hashes[0]));
+        bytes32 root = hashes[3] < hashes[2]
+            ? keccak256(abi.encodePacked(hashes[3], hashes[2]))
+            : keccak256(abi.encodePacked(hashes[2], hashes[3]));
+
+        // Check that tree builds correctly
+        bytes32[] memory leaves = new bytes32[](3);
+        (leaves[0], leaves[1], leaves[2]) = (hashes[0], hashes[1], hashes[2]);
+        assertEq(MerkleTree.build(leaves, tree), root);
+
+        bytes32[] memory proof = new bytes32[](3);
+        // proof for 0
+        (proof[0], proof[1], proof[2]) = (hashes[0], hashes[1], hashes[2]);
+        assertEq(MerkleTree.rootFromProof(proof), root);
+
+        // proof for 1
+        (proof[0], proof[1], proof[2]) = (hashes[1], hashes[0], hashes[2]);
+        assertEq(MerkleTree.rootFromProof(proof), root);
     }
 }

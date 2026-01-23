@@ -3,7 +3,7 @@ pragma solidity ^0.8.13;
 
 struct Allocation {
     address holder;
-    uint256 amount;
+    uint128 amount;
 }
 
 interface IAirdrop {
