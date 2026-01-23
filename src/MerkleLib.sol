@@ -2,10 +2,13 @@ pragma solidity ^0.8.13;
 
 library MerkleTree {
     // NOTE we don't care about performance of this because it's only used as a test helper
+    // DON'T use on-chain
     function posKey(uint256 level, uint256 index) internal pure returns (bytes32) {
         return keccak256(abi.encodePacked(level, index));
     }
 
+    // NOTE we don't care about performance of this because it's only used as a test helper
+    // DON'T use on-chain
     function build(bytes32[] memory leaves, mapping(bytes32 => bytes32) storage tree) external returns (bytes32 root) {
         uint256 n = leaves.length;
         require(n > 0, "empty tree");
@@ -37,6 +40,48 @@ library MerkleTree {
             n = nextN;
         }
         root = tree[posKey(lvl, 0)];
+    }
+
+    // NOTE we don't care about performance of this because it's only used as a test helper
+    // DON'T use on-chain
+    // Returns the proof for a leaf at the given index
+    // proof[0] is the leaf itself, the rest are siblings from bottom to top
+    function getProof(uint256 leafIndex, uint256 leavesCount, mapping(bytes32 => bytes32) storage tree)
+        external
+        view
+        returns (bytes32[] memory)
+    {
+        require(leafIndex < leavesCount, "leaf index out of bounds");
+        require(leavesCount > 0, "empty tree");
+        // First pass: count proofs
+        uint256 proofLen = 1; // leaf itself
+        uint256 idx = leafIndex;
+        uint256 n = leavesCount;
+        while (n > 1) {
+            uint256 siblingIdx = (idx % 2 == 0) ? idx + 1 : idx - 1;
+            if (siblingIdx < n) {
+                proofLen++;
+            }
+            idx /= 2;
+            n = (n + 1) / 2;
+        }
+        // Second pass: collect proofs
+        bytes32[] memory proof = new bytes32[](proofLen);
+        uint256 pi = 0;
+        proof[pi++] = tree[posKey(0, leafIndex)];
+
+        idx = leafIndex;
+        n = leavesCount;
+        for (uint256 lvl = 0; n > 1; lvl++) {
+            uint256 siblingIdx = (idx % 2 == 0) ? idx + 1 : idx - 1;
+            if (siblingIdx < n) {
+                proof[pi++] = tree[posKey(lvl, siblingIdx)];
+            }
+            idx /= 2;
+            n = (n + 1) / 2;
+        }
+
+        return proof;
     }
 
     // proof[0] is the allocation amount hashed, others are siblings along the path to the root

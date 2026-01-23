@@ -5,7 +5,7 @@ import {MerkleTree} from "../src/MerkleLib.sol";
 import {ExpensiveAirdrop, MerkleAirdrop} from "../src/Airdrop.sol";
 import {IAirdrop, Allocation} from "../src/IAirdrop.sol";
 
-import {Test} from "forge-std/Test.sol";
+import {Test, console} from "forge-std/Test.sol";
 
 abstract contract AirdropTest is Test {
     IAirdrop public airdrop;
@@ -13,21 +13,23 @@ abstract contract AirdropTest is Test {
 
     uint256 constant SIZE = 10000;
 
-    function test_Claim() external {
-        bytes32[] memory empty;
+    function testFuzz_Claim(uint128 i) external {
+        i = uint128(bound(i, 0, SIZE - 1));
+        address holder = address(uint160(i) + 0xff + 1);
+        uint128 amount = uint128((i + 1) * 1000);
 
-        for (uint160 i = 0; i < SIZE; ++i) {
-            address holder = address(i + 0xff + 1);
-            vm.startPrank(holder);
-            airdrop.claim(empty);
+        bytes32[] memory proof = MerkleTree.getProof(i, SIZE, tree);
+        proof[0] = bytes32(uint256(i) << 128 | uint256(amount));
 
-            assertEq(holder.balance, (i + 1) * 1000);
-
-            vm.pauseGasMetering();
-            vm.expectRevert();
-            airdrop.claim(empty);
-            vm.resumeGasMetering();
-        }
+        // Claim works
+        vm.startPrank(holder);
+        airdrop.claim(proof);
+        assertEq(holder.balance, amount);
+        // Double claim fails
+        vm.pauseGasMetering();
+        vm.expectRevert();
+        airdrop.claim(proof);
+        vm.resumeGasMetering();
     }
 }
 
@@ -35,8 +37,8 @@ contract ExpensiveAirdropTest is AirdropTest {
     function setUp() public {
         Allocation[] memory allocs = new Allocation[](SIZE);
         uint256 total;
-        for (uint160 i = 0; i < allocs.length; ++i) {
-            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: uint128((i + 1) * 1000)});
+        for (uint128 i = 0; i < allocs.length; ++i) {
+            allocs[i] = Allocation({holder: address(uint160(i) + 0xff + 1), amount: (i + 1) * 1000});
             total += (i + 1) * 1000;
         }
         airdrop = new ExpensiveAirdrop(allocs);
@@ -48,19 +50,19 @@ contract MerkleAirdropTest is AirdropTest {
     function setUp() public {
         Allocation[] memory allocs = new Allocation[](SIZE);
         uint256 total;
-        for (uint160 i = 0; i < allocs.length; ++i) {
-            allocs[i] = Allocation({holder: address(i + 0xff + 1), amount: uint128((i + 1) * 1000)});
+        for (uint128 i = 0; i < allocs.length; ++i) {
+            allocs[i] = Allocation({holder: address(uint160(i) + 0xff + 1), amount: uint128((i + 1) * 1000)});
             total += (i + 1) * 1000;
         }
-        /* Calc Merkle Tree */
+        /* Build Merkle Tree */
         uint256 n = allocs.length;
         bytes32[] memory hashes = new bytes32[](n);
         // Calc leaves
-        for (uint256 i = 0; i < n; ++i) {
+        for (uint128 i = 0; i < n; ++i) {
             hashes[i] = keccak256(abi.encodePacked(i, allocs[i].holder, allocs[i].amount));
         }
         // Pack it all up to the root
-        bytes32 root = MerkleTree.rootFromLeaves(hashes);
+        bytes32 root = MerkleTree.build(hashes, tree);
 
         airdrop = new MerkleAirdrop(root);
         vm.deal(address(airdrop), total);
@@ -92,10 +94,16 @@ contract MerkleAirdropTest is AirdropTest {
         bytes32[] memory proof = new bytes32[](3);
         // proof for 0
         (proof[0], proof[1], proof[2]) = (hashes[0], hashes[1], hashes[2]);
+        assertEq(MerkleTree.getProof(0, 3, tree), proof);
         assertEq(MerkleTree.rootFromProof(proof), root);
-
         // proof for 1
         (proof[0], proof[1], proof[2]) = (hashes[1], hashes[0], hashes[2]);
+        assertEq(MerkleTree.getProof(1, 3, tree), proof);
         assertEq(MerkleTree.rootFromProof(proof), root);
+        // proof for 2
+        bytes32[] memory proof2 = new bytes32[](2);
+        (proof2[0], proof2[1]) = (hashes[2], hashes[3]);
+        assertEq(MerkleTree.getProof(2, 3, tree), proof2);
+        assertEq(MerkleTree.rootFromProof(proof2), root);
     }
 }
