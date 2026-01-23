@@ -1,5 +1,32 @@
 pragma solidity ^0.8.13;
 
+// inspired by OZ
+library BitMap {
+    function get(uint256[] storage bitmap, uint256 index) internal view returns (bool) {
+        uint256 bucket = index >> 8;
+        uint256 mask = 1 << (index & 0xff);
+        return bitmap[bucket] & mask != 0;
+    }
+
+    function get(mapping(uint256 => uint256) storage bitmap, uint256 index) internal view returns (bool) {
+        uint256 bucket = index >> 8;
+        uint256 mask = 1 << (index & 0xff);
+        return bitmap[bucket] & mask != 0;
+    }
+
+    function set(uint256[] storage bitmap, uint256 index) internal {
+        uint256 bucket = index >> 8;
+        uint256 mask = 1 << (index & 0xff);
+        bitmap[bucket] |= mask;
+    }
+
+    function set(mapping(uint256 => uint256) storage bitmap, uint256 index) internal {
+        uint256 bucket = index >> 8;
+        uint256 mask = 1 << (index & 0xff);
+        bitmap[bucket] |= mask;
+    }
+}
+
 library MerkleTree {
     // NOTE we don't care about performance of this because it's only used as a test helper
     // DON'T use on-chain
@@ -85,7 +112,8 @@ library MerkleTree {
     }
 
     // proof[0] is the allocation amount hashed, others are siblings along the path to the root
-    function rootFromProof(bytes32[] calldata proof) public pure returns (bytes32 root) {
+    // NOTE this is `internal` to make it be inlined into AMerkleAirdrop's bytecode
+    function rootFromProof(bytes32[] memory proof) internal pure returns (bytes32 root) {
         root = proof[0];
         for (uint256 i = 1; i < proof.length; ++i) {
             // Sort pairs to make proofs order-independent
@@ -96,7 +124,7 @@ library MerkleTree {
     }
 
     // Rolls up given hashes array (leaves) to a Merkle Tree root, bottom-up, in-place.
-    // NOTE better use off-chain, otherwise too gas costly
+    // DON'T use on-chain
     function rootFromLeaves(bytes32[] memory hashes) public pure returns (bytes32 root) {
         uint256 n = hashes.length;
         while (n > 1) {
