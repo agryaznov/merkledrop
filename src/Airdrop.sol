@@ -4,6 +4,7 @@ pragma solidity ^0.8.13;
 import {IAirdrop, Allocation} from "./IAirdrop.sol";
 
 import {MerkleTree} from "./MerkleLib.sol";
+import {BitMap} from "./BitMapLib.sol";
 
 contract ExpensiveAirdrop is IAirdrop {
     mapping(address => uint256) public holders;
@@ -20,12 +21,13 @@ contract ExpensiveAirdrop is IAirdrop {
         holders[msg.sender] = 0;
 
         (bool success,) = msg.sender.call{value: amount}("");
-
         require(success, "transfer failed");
     }
 }
 
 contract MerkleAirdrop is IAirdrop {
+    using BitMap for uint256[];
+
     bytes32 public root;
     uint256[] public claimedBitMap;
 
@@ -37,14 +39,18 @@ contract MerkleAirdrop is IAirdrop {
     //      0x00..0x0f: the amount allocated for the caller
     //      0x10..0x1f: index of the Merkle Tree leaf
     function claim(bytes32[] memory proof) external {
-        uint128 amount = uint128(uint256(proof[0])); // truncates to lowest 16 bytes
         uint128 index = uint128(uint256(proof[0] >> 128)); // takes highest 16 bytes
+        require(!claimedBitMap.get(index), "already claimed");
+
+        uint128 amount = uint128(uint256(proof[0])); // truncates to lowest 16 bytes
         // Produce allocation hash
         proof[0] = keccak256(abi.encodePacked(index, msg.sender, amount));
         // Verify proof
         require(MerkleTree.rootFromProof(proof) == root, "bad proof");
-
-        // TODO mark as claimed
-        // TODO transfer allocation
+        // Mark as claimed
+        claimedBitMap.set(index);
+        // Transfer allocation
+        (bool success,) = msg.sender.call{value: amount}("");
+        require(success, "transfer failed");
     }
 }
